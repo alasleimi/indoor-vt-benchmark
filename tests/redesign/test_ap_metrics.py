@@ -17,7 +17,8 @@ def test_swapped_ap_sources_cannot_receive_credit_or_map_lines():
     _, by_ap = summarize_sources([{"room": "r", "by_ap": predicted}],
         {"r": SimpleNamespace(by_ap=truth)})
     assert by_ap["A+B"] == {"ospa": 1., "f1": 0., "f1_0_1m": 0., "f1_0_3m": 0.,
-                            "matched_rmse_m": None}
+                            "matched_rmse_m": None, "gospa": 2., "gospa_localization_cost": 0.,
+                            "gospa_missed_cost": 1., "gospa_false_cost": 1.}
     record = {"room": "r", "layout": "x", "by_ap": predicted,
               "truth_catalog": {ap: [{"xyz": p} for p in points] for ap, points in truth.items()}}
     assert metrics_for_record(record)[0]["A+B"] == pooled

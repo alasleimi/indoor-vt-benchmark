@@ -152,6 +152,8 @@ def main():
                 'default_trial': default['meta']['trial']}
     if previous.get('matching_precomputed'):
         manifest['matching_precomputed'] = True
+    if previous.get('gospa_metrics'):
+        manifest['gospa_metrics'] = previous['gospa_metrics']
     write(root/'manifest.json.gz', manifest)
     total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file())
     print(f'Complete: {len(exported)} outcomes, {len(retained)} cached previews, {total/1024**2:.1f} MiB', flush=True)

@@ -9,6 +9,15 @@ saved noisy fingerprints. Its implementation is checked against Python,
 including crossing, unification, triangle constraints and empty inputs.
 The local Python viewer additionally supports numerical replay and full cached
 array paging; the static publication includes retained evidence previews.
+Its localization stepper exposes the saved MPUrge → MPUrge-MAP → SMART-LEA
+updates with query selection, alternate starts, zoom/pan and explicit failure
+diagnostics. Numerical updates require the local Python server.
+
+VT results include GOSPA with p=1, cutoff 1 m and alpha=2. Assignments stay within
+each AP; A+B adds their costs, then averages saved realizations. The metric
+overview separates localization, missed-source and false-source contributions.
+`scripts/refresh_published_gospa.py` adds these values to an existing snapshot
+from its saved coordinates, without rerunning or retuning experiments.
 
 To rebuild the published site from its saved snapshot, run
 `python scripts/build_pages.py`. To refresh that snapshot from local completed

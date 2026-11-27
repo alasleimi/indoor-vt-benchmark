@@ -367,7 +367,8 @@ def summarize_sources(records, truths):
             metrics = display_ap_source_metrics(record["by_ap"], truths[record["room"]].by_ap, aps)
             cases["+".join(aps)].append(metrics)
     by_ap = {ap: {key: float(np.mean([case[key] for case in values]))
-                  for key in ("ospa", "f1", "f1_0_1m", "f1_0_3m")}
+                  for key in ("ospa", "f1", "f1_0_1m", "f1_0_3m", "gospa",
+                              "gospa_localization_cost", "gospa_missed_cost", "gospa_false_cost")}
              for ap, values in cases.items() if values}
     for ap, metrics in by_ap.items():
         matched_count = sum(case["tp"] for case in cases[ap])

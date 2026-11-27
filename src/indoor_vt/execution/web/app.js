@@ -314,6 +314,7 @@ function metricColumns(view = state.view) {
   return view === "vt"
     ? [
         ["ospa", "OSPA (c = 1 m)"],
+        ["gospa", "GOSPA (p=1, c=1 m, α=2)"],
         ["f1_0_1m", "F1 @ 0.1 m (%)"],
         ["f1_0_3m", "F1 @ 0.3 m (%)"],
         ["f1", "F1 @ 0.5 m (%)"],
@@ -358,6 +359,8 @@ function metricValue(key, value) {
   return fmt(key.startsWith("f1") && Number.isFinite(value) ? value * 100 : value, places);
 }
 function metricTooltip(key) {
+  if (key === "gospa")
+    return "GOSPA with p=1, cutoff c=1 m and α=2. Choose a one-to-one assignment minimizing the sum of 3D distances for paired VTs plus 0.5 m for every missed or extra VT. Pairs at/above 1 m are left unmatched. This assignment is independent of the F1 gate. Match A and B separately and add their costs; average noise realizations. No division by the source count. Lower is better. Unlike OSPA, many false VTs keep increasing the penalty. The method overview also shows localization, missed and false contributions.";
   if (key === "matched_rmse_m")
     return "For each AP and noise realization: match predicted VTs p_i to true VTs t_j in a bipartite graph. Let d_ij = ||p_i − t_j||₂, the 3D distance in metres. Only d_ij ≤ 0.5 m is eligible; each VT is used at most once. Linear assignment first maximizes the number of eligible matches, then minimizes Σ d_ij² among those assignments. RMSE = √(Σ d_ij² / N), where N is the matched-pair count pooled across the selected APs and noise realizations (not an average of their RMSEs). A and B are matched separately. Unmatched VTs are excluded; N = 0 gives —. Lower is better; read alongside F1 because missed/extra VTs do not add an RMSE penalty.";
   const gate = { f1_0_1m: 0.1, f1_0_3m: 0.3, f1: 0.5 }[key];
@@ -818,7 +821,7 @@ function metricCards(metrics) {
       ([k, label]) =>
         `<div class="detail-metric">${label}<strong>${metricValue(k, metrics[k])}</strong></div>`,
     )
-    .join("")}</div>`;
+    .join("")}</div>${Number.isFinite(metrics.gospa) ? `<p class="detail-hint">GOSPA contributions (m): localization ${fmt(metrics.gospa_localization_cost)}, missed sources ${fmt(metrics.gospa_missed_cost)}, extra sources ${fmt(metrics.gospa_false_cost)}. Contributions add to the total.</p>` : ''}`;
 }
 function showError(error) {
   return `<p class="error-message" role="alert">${esc(error.message)}</p>`;
@@ -1443,13 +1446,18 @@ async function renderMap(panel, version) {
             .map((c) => c.level),
         ),
       ].sort((a, b) => a - b);
+  const sourceLayouts = source ? [...new Set(data.conditions
+    .filter((c) => c.method_id === currentMethod.id && c.split === activeReceipt.split)
+    .map((c) => c.obstacle_count))].sort((a, b) => (a ?? -1) - (b ?? -1)) : [];
   const selector = `<div class="map-case-controls">
     <label>Room<select id="map-room" ${rooms.length === 1 ? "disabled" : ""}>${rooms.map((room) => `<option value="${esc(room)}">${esc(room)}</option>`).join("")}</select></label>
     <label>Range noise σ (m)<select id="map-noise" ${levels.length === 1 ? "disabled" : ""}>${levels.map((level) => `<option value="${level}">${level}</option>`).join("")}</select></label>
-    ${source ? `<label>AP<select id="map-ap"><option>A</option><option>B</option><option>A+B</option></select></label><label>Obstacles<select id="map-source-layout"><option value="">Empty-room survey (280 positions)</option>${data.rooms.find((r) => r.id === record.room).query_layouts.map((l) => `<option value="${l.box_count}">${l.box_count} obstacles · ${obstacleInputLabel()}</option>`).join("")}</select></label>` : `<label>Obstacles<select id="map-layout">${layouts.map((c) => `<option value="${c.layout}">${c.obstacles.length === 0 ? "0 (empty room)" : c.obstacles.length + " obstacles"} · ${c.layout}</option>`).join("")}</select></label>`}
+    ${source ? `<label>AP<select id="map-ap"><option>A</option><option>B</option><option>A+B</option></select></label><label>Obstacles<select id="map-source-layout">${sourceLayouts.map((n) => `<option value="${n ?? ""}">${n === undefined ? "Empty-room survey (280 positions)" : `${n} obstacles · ${obstacleInputLabel()}`}</option>`).join("")}</select></label>` : `<label>Obstacles<select id="map-layout">${layouts.map((c) => `<option value="${c.layout}">${c.obstacles.length === 0 ? "0 (empty room)" : c.obstacles.length + " obstacles"} · ${c.layout}</option>`).join("")}</select></label>`}
     <label>Noise realization<select id="map-realization" ${layoutCases.length === 1 ? "disabled" : ""}>${layoutCases.map((c) => `<option value="${c.repetition}">${c.realization}</option>`).join("")}</select></label></div>`;
   panel.innerHTML =
     selector +
+    (!globalThis.VT_STATIC && !source && ['smart_lea', 'joint'].includes(activeReceipt.method)
+      ? `<p class="inline-note"><a class="button subtle" href="/localization-steps.html?trial=${activeReceipt.id}&case=${cases.indexOf(record)}">Pick a query and step through localization →</a></p>` : '') +
     (record.kind === "sources"
       ? ""
       : `<div class="map-view-switch" role="group" aria-label="Localization map view"><button class="button ${state.mapMode === "2d" ? "selected" : ""}" data-map-mode="2d" aria-pressed="${state.mapMode === "2d"}">2D top view</button><button class="button ${state.mapMode === "3d" ? "selected" : ""}" data-map-mode="3d" aria-pressed="${state.mapMode === "3d"}">Interactive 3D</button></div>`) +

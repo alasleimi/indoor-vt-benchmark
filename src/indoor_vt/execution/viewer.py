@@ -508,6 +508,10 @@ def serve(data_root, run_root, port=8770):
     view = MultiStudyView(data_root, run_root)
     from .peak_explorer import PeakExplorer
     peaks = PeakExplorer(view)
+    from .lea_fields import LEAFields
+    lea_fields = LEAFields(view)
+    from .lea_stepper import LEAStepper
+    lea_stepper = LEAStepper(view)
     true_matching = None
     asset_root = Path(__file__).with_name("web")
     class Handler(BaseHTTPRequestHandler):
@@ -535,6 +539,10 @@ def serve(data_root, run_root, port=8770):
                         query.get("layout"), query.get("room"), query.get("repetition"))
                 elif request.path == "/api/peaks" and post:
                     payload = peaks.request(**query)
+                elif request.path == "/api/lea-field" and post:
+                    payload = lea_fields.request(**query)
+                elif request.path == "/api/lea-stepper" and post:
+                    payload = lea_stepper.request(**query)
                 elif request.path == "/api/true-matching" and not post:
                     if true_matching is None:
                         from .true_matching import TrueMatchingAnalysis
@@ -577,7 +585,9 @@ def serve(data_root, run_root, port=8770):
                         "/site-runtime.js", "/finisher-explanations.js", "/finisher-explanations.css",
                         "/matching.html", "/peak-matching.js", "/peak-matching.css", "/peak-spatial.js", "/peak-distributions.js",
                         "/viewer-layout.js", "/viewer-layout.css",
-                        "/true-matching.html", "/true-matching.js", "/true-matching.css") and not post:
+                        "/true-matching.html", "/true-matching.js", "/true-matching.css",
+                        "/smart-lea.html", "/smart-lea-field.js", "/smart-lea-field.css",
+                        "/localization-steps.html", "/localization-steps.js", "/localization-steps.css") and not post:
                     name = "index.html" if request.path == "/" else request.path[1:]
                     content = (asset_root / name).read_bytes()
                     mime = {"html": "text/html", "js": "text/javascript", "mjs": "text/javascript",

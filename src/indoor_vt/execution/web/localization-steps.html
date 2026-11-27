@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Localization step by step · Indoor VT</title>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/viewer-layout.css">
+  <link rel="stylesheet" href="/localization-steps.css">
+  <script type="module" src="/viewer-layout.js"></script>
+  <script type="module" src="/localization-steps.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to localization steps</a>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark">↗</span><div>Indoor VT<small>BENCHMARK EXPLORER</small></div></div>
+  <nav aria-label="Result lists">
+    <a class="nav-item" href="/?view=vt">VT reconstruction</a>
+    <a class="nav-item" href="/?view=raw">Raw localization</a>
+    <a class="nav-item" href="/?view=all">Localization</a>
+    <a class="nav-item" href="/matching.html">Peak matching</a>
+    <a class="nav-item" href="/true-matching.html">True matching analysis</a>
+    <a class="nav-item active" href="/localization-steps.html" aria-current="page">Localization step by step</a>
+    <a class="nav-item" href="/smart-lea.html">SMART-LEA vector fields</a>
+  </nav>
+  <div class="sidebar-note">One update at a time<p>Standard MPUrge → MPUrge-MAP → SMART-LEA</p></div>
+</aside>
+<main id="main">
+  <header class="page-header"><div><div class="eyebrow">INDOOR POSITIONING / INTERACTIVE REPLAY</div>
+    <h1>Localization step by step</h1><p>Pick a query, then press → to see where the next SMART-LEA iteration moves its estimate.</p></div></header>
+  <section class="step-controls" aria-label="Saved experiment">
+    <label class="wide">Standard pipeline<select id="method"></select></label>
+    <label>Range noise σ (m)<select id="noise"></select></label>
+    <label>Obstacles<select id="layout"></select></label>
+    <label>Noise realization<select id="realization"></select></label>
+    <label>Query position<select id="query"></select></label>
+    <label>APs for SMART-LEA<select id="ap"><option>A+B</option><option>A</option><option>B</option></select></label>
+  </section>
+  <p id="status" role="status">Loading saved pipelines…</p>
+  <section id="workspace" hidden>
+    <ol class="pipeline-strip" aria-label="Pipeline stages">
+      <li><span>1</span><div><strong>MPUrge</strong><p id="source-summary"></p></div></li>
+      <li><span>2</span><div><strong>MPUrge-MAP</strong><p id="map-summary"></p></div></li>
+      <li><span>3</span><div><strong>SMART-LEA</strong><p id="lea-summary"></p></div></li>
+    </ol>
+    <div class="step-playback">
+      <button id="previous" class="button" aria-label="Previous step">← Back</button>
+      <div class="step-counter"><strong id="step-title"></strong><small id="step-subtitle"></small></div>
+      <button id="next" class="button primary" aria-label="Next SMART-LEA step">Next step →</button>
+      <button id="reset" class="button">Reset to MAP</button>
+    </div>
+    <p class="step-caption">Use ← / → outside form fields. Successful updates can continue beyond the saved iteration count, without a cap. A failed update stops refinement and returns its starting estimate.</p>
+    <p id="trajectory-notice" class="step-trajectory-notice" role="status"></p>
+    <div class="step-metrics" id="metrics" aria-live="polite"></div>
+    <div class="step-map-controls">
+      <label>Projection<select id="projection"><option value="xy">Top (X–Y)</option><option value="xz">Side (X–Z)</option><option value="yz">Side (Y–Z)</option></select></label>
+      <label>Fit preset<select id="zoom"><option value="room">Room + trajectory</option><option value="path">Focus trajectory</option><option value="all">Include all VTs</option></select></label>
+      <label><input type="checkbox" id="show-queries" checked>Query points</label>
+      <label><input type="checkbox" id="show-sources" checked>VTs</label>
+      <label><input type="checkbox" id="show-links" checked>Assigned ranges</label>
+      <button id="pick-start" class="button" aria-pressed="false">Pick a different start</button>
+    </div>
+    <div class="step-legend"><span>○ Click a query</span><span class="truth-key">◇ Selected true query</span><span class="map-key">● MAP initializer / references</span><span class="path-key">● Current estimate / path</span><span class="ap-a-key">△ AP A VTs</span><span class="ap-b-key">△ AP B VTs</span></div>
+    <div class="step-map-frame">
+      <div id="plot" class="step-plot" tabindex="0" aria-label="Localization map. Scroll to zoom, drag to pan, or use plus, minus and zero to fit."></div>
+      <div class="step-zoom-controls" role="group" aria-label="Map zoom">
+        <button id="zoom-in" type="button" class="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button id="zoom-out" type="button" class="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <output id="zoom-level" aria-label="Zoom relative to fit">1.0×</output>
+        <button id="fit-view" type="button" class="button" title="Restore the selected fit preset (0)">Fit view</button>
+      </div>
+    </div>
+    <p id="map-hint" class="step-caption">Click a query circle to load its measured fingerprint. The plot projects 3D coordinates; all updates and errors use X, Y and Z.</p>
+    <p id="step-note" class="step-note"></p>
+    <details class="step-details"><summary>Try an alternate starting estimate</summary>
+      <p>The selected query’s measured ranges and the reconstructed VTs stay fixed. Only the initial estimate changes.</p>
+      <div class="start-controls"><label>X (m)<input id="start-x" type="number" step="any"></label><label>Y (m)<input id="start-y" type="number" step="any"></label><label>Z (m)<input id="start-z" type="number" step="any"></label><button id="set-start" class="button">Use this start</button></div>
+    </details>
+    <details class="step-details" open><summary id="evidence-title">MPUrge-MAP’s selected reference positions</summary>
+      <p id="evidence-note"></p><div class="table-scroll" id="evidence"></div>
+    </details>
+    <details class="step-details"><summary>Step history</summary>
+      <div class="history-controls"><label>Jump to computed step<input id="history-step" type="number" min="0" step="1" value="0"></label><button id="history-go" class="button">Go</button></div>
+      <p>Showing the latest 30 computed steps. Any earlier step remains available through Back or Jump.</p>
+      <div class="table-scroll" id="history"></div>
+    </details>
+    <details class="step-details"><summary>Method, equations and saved parameters</summary>
+      <p><strong>MPUrge:</strong> the saved empty-room survey produces a fixed VT map before any query is localized. Query obstacles do not replace that survey. This page reuses the exact saved reconstructed coordinates.</p>
+      <p><strong>MPUrge-MAP:</strong> match the query fingerprint to each reference independently within each AP. For each AP, D = mean accepted pair dissimilarity / (number of matches / larger fingerprint size). Average D across APs, select the k smallest finite values, and normalize weights proportional to D<sup>−γ</sup>. The initializer is Σⱼ wⱼ xⱼ, where xⱼ is a selected reference coordinate. Zero dissimilarities share all weight; if none are finite, use the survey centroid.</p>
+      <p><strong>One SMART-LEA iteration:</strong> at the current coordinate xₜ, predict ranges ‖xₜ − vₖ‖ to the fixed VTs vₖ and run the standard MPUrge peak matcher against the measured query ranges rⱼ, separately within each AP. Holding these pairs fixed, calculate xₜ₊₁ by minimizing Σ₍ⱼ,ₖ₎ (‖x − vₖ‖ − rⱼ)² over all three receiver coordinates, starting at xₜ. The next iteration recomputes the pairs.</p>
+      <p>The range solver needs at least four matched VTs with full 3D geometry. If a step fails, the standard pipeline returns its original initializer and stops. The viewer keeps the failed attempt and its matched peaks visible, and disables further updates. Reset or an alternate start begins a new trajectory. Coordinates are not clipped to the room or obstacles.</p>
+      <p>The source map and MAP initializer always use saved A+B inputs. The AP control changes only SMART-LEA. Query truth is used for point selection and diagnostic error display, never as the input position of the standard pipeline.</p>
+      <p id="verification"></p><pre id="parameters"></pre>
+    </details>
+  </section>
+</main>
+</body></html>

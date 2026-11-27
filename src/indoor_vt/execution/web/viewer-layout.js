@@ -3,6 +3,22 @@ const sidebar = document.querySelector('.sidebar');
 const nav = sidebar?.querySelector('nav');
 const brand = sidebar?.querySelector('.brand');
 
+// Numerical replay is served by the local Python viewer.
+if (nav && !globalThis.VT_STATIC && !nav.querySelector('a[href^="/localization-steps.html"]')) {
+  const link = document.createElement('a');
+  link.className = 'nav-item';
+  link.href = '/localization-steps.html';
+  link.textContent = 'Localization step by step';
+  nav.insertBefore(link, nav.querySelector('a[href^="/smart-lea.html"]'));
+}
+if (nav && !globalThis.VT_STATIC && !nav.querySelector('a[href^="/smart-lea.html"]')) {
+  const link = document.createElement('a');
+  link.className = 'nav-item';
+  link.href = '/smart-lea.html';
+  link.textContent = 'SMART-LEA vector fields';
+  nav.append(link);
+}
+
 if (nav && brand) {
   const mobile = window.matchMedia('(max-width: 900px)');
   nav.id ||= 'viewer-navigation';

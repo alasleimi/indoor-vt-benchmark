@@ -1,6 +1,7 @@
 // The local viewer uses Python. The publication uses saved data and a browser worker.
 if (globalThis.VT_STATIC) {
   const { decodeSnapshot } = await import('./static-snapshot.mjs');
+  const { applyGospaMetrics } = await import('./static-gospa.mjs');
   const nativeFetch=globalThis.fetch.bind(globalThis),cache=new Map();
   async function read(name) {
     if(!cache.has(name))cache.set(name,(async()=>{
@@ -48,7 +49,12 @@ if (globalThis.VT_STATIC) {
   async function api(url) {
     const q=Object.fromEntries(url.searchParams),path=url.pathname;
     if(path.endsWith('/api/overview'))return read('overview');
-    if(path.endsWith('/api/result'))return read('results/'+q.id);
+    if(path.endsWith('/api/result')) {
+      const [result, manifest] = await Promise.all([read('results/'+q.id), read('manifest')]);
+      if (!manifest.gospa_metrics) return result;
+      const metrics = await read(manifest.gospa_metrics);
+      return applyGospaMetrics(result, metrics.results[q.id]);
+    }
     if(path.endsWith('/api/true-matching'))return read('true-matching');
     if(path.endsWith('/api/construction')) {
       const manifest=await read('manifest'),label=manifest.receipt_labels[q.trial];

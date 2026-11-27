@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMART-LEA vector fields · Indoor VT</title>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/viewer-layout.css"><link rel="stylesheet" href="/smart-lea-field.css">
+<script type="module" src="/viewer-layout.js"></script><script type="module" src="/smart-lea-field.js"></script></head>
+<body><a class="skip" href="#main">Skip to vector fields</a><aside class="sidebar">
+<div class="brand"><span class="brand-mark">↗</span><div>Indoor VT<small>BENCHMARK EXPLORER</small></div></div>
+<nav aria-label="Result lists"><a class="nav-item" href="/?view=vt">VT reconstruction</a><a class="nav-item" href="/?view=raw">Raw localization</a><a class="nav-item" href="/?view=all">Localization</a><a class="nav-item" href="/matching.html">Peak matching</a><a class="nav-item" href="/true-matching.html">True matching analysis</a><a class="nav-item active" href="/smart-lea.html" aria-current="page">SMART-LEA vector fields</a></nav>
+<div class="sidebar-note">Actual refinement updates<p>Fixed query · fixed VT map<br>Vary the starting position</p></div></aside>
+<main id="main"><header class="page-header"><div><div class="eyebrow">INDOOR POSITIONING / REFINEMENT</div><h1>SMART-LEA vector fields</h1><p>Where does the next refinement step move a receiver estimate?</p></div></header>
+<section class="lea-controls" aria-label="Vector field controls">
+<label class="lea-method">Saved method<select id="method"></select></label><label>Range noise σ (m)<select id="noise"></select></label>
+<label>Obstacle layout / realization<select id="case"><option value="0">Loading…</option></select></label>
+<label>Query position<select id="query"><option value="0">Loading…</option></select></label>
+<label>APs used for refinement<select id="ap"><option>A+B</option><option>A</option><option>B</option></select></label>
+<label>XY slice height (m)<input id="height" type="number" min="0" step="0.1" placeholder="Query height"></label>
+<label>Grid resolution<select id="resolution"><option>9</option><option selected>15</option><option>21</option></select></label>
+<label>Field extent<select id="focus"><option value="room">Whole room</option><option value="query">Around true query</option><option value="initial">Around initializer</option></select></label>
+<label>Local field radius<select id="radius"><option value="0.25">0.25 m</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select></label>
+<label>Field to display<select id="kind"><option value="displacement">One complete SMART-LEA update</option><option value="negative_gradient">Negative range-error gradient</option></select></label>
+<label class="lea-check"><input type="checkbox" id="equal-arrows"> Equal arrow lengths</label><button id="refresh" class="button">Recompute field</button></section>
+<p id="status" role="status">Loading saved methods…</p>
+<section id="result" hidden><div id="summary" class="lea-summary"></div>
+<div class="lea-legend"><span style="color:#2455a4">→ Update reduces position error</span><span style="color:#bc332e">→ Update increases position error</span><span style="color:#777">● unchanged / failed update</span><span>◇ true receiver</span><span>● initializer</span><span>■ refined endpoint</span></div>
+<p class="lea-caption">Arrows show the XY projection of a full 3D update. Long arrows are capped at one grid cell; hover for the actual XYZ displacement. Color always describes the complete update, even when displaying the gradient. Truth is used only for this diagnostic coloring.</p>
+<div id="plot" class="lea-plot"></div><p id="hover" class="lea-hover" aria-live="polite">Hover an arrow to inspect its update and range residuals.</p>
+<details open><summary>What the arrows mean</summary><p id="definition"></p><p><strong>Update field:</strong> F(x) = T(x) − x. At starting position x, match the query ranges to the distances predicted by the fixed VTs, then minimize their squared range residuals over the receiver’s 3D position to obtain T(x).</p><p><strong>Gradient:</strong> with those associations fixed, L(x) = (1 / 2M) Σₖ (‖x − vₖ‖ − rₖ)². The displayed vector is −∇L(x) = −(1 / M) Σₖ (‖x − vₖ‖ − rₖ)(x − vₖ) / ‖x − vₖ‖. Here M is the match count, vₖ is an assigned VT, and rₖ its matched measured range. It is a local derivative; the complete update also solves the nonlinear position problem.</p><p>Association changes can make the update field discontinuous. A/B matching is independent, then both APs contribute to the shared position estimate. Choosing A or B changes the refiner’s inputs but retains the saved A+B initializer as a controlled starting point. Boxes show obstacle footprints; arrows above a box are still displayed.</p></details>
+<details><summary>Selected parameters and replay verification</summary><pre id="parameters"></pre></details></section></main></body></html>
