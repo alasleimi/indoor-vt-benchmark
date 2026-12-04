@@ -416,6 +416,12 @@ class MultiStudyView:
 
     def discover(self):
         if self.base.config["name"] == "rectangle-clean-selection-v4":
+            for name in ('rectangle-star-likelihood-ral-v1', 'rectangle-range-localization-baselines-v1'):
+                registered = self.run_root.parent / name
+                if ((registered / 'viewer-overview.json').exists()
+                        and not any(v.run_root == registered for v in self.views)):
+                    from .registered_view import RegisteredStudyView
+                    self.views.append(RegisteredStudyView(registered))
             matched = self.run_root.parent / "rectangle-matched-obstacle-reconstruction-v1"
             obstacle_name = (matched.name if (matched / "implementation.json").exists()
                              else "rectangle-obstacle-reconstruction-v1")
@@ -488,6 +494,9 @@ class MultiStudyView:
 
 def source_page(relative):
     root = Path(__file__).parents[1].resolve()
+    if relative.startswith('research/'):
+        root = Path(__file__).resolve().parents[3] / 'scripts'
+        relative = relative.removeprefix('research/')
     path = (root / relative).resolve()
     if not path.is_relative_to(root) or path.suffix != ".py" or not path.is_file():
         raise ValueError("Unknown source file")
@@ -582,7 +591,7 @@ def serve(data_root, run_root, port=8770):
                     self.wfile.write(path.read_bytes())
                     return
                 elif request.path in ("/", "/app.js", "/pareto.mjs", "/style.css", "/explorer.css", "/vt-map.js",
-                        "/site-runtime.js", "/finisher-explanations.js", "/finisher-explanations.css",
+                        "/site-runtime.js", "/finisher-explanations.js", "/finisher-explanations.css", "/ral-explanation.js", "/sapp-explanation.js",
                         "/matching.html", "/peak-matching.js", "/peak-matching.css", "/peak-spatial.js", "/peak-distributions.js",
                         "/viewer-layout.js", "/viewer-layout.css",
                         "/true-matching.html", "/true-matching.js", "/true-matching.css",

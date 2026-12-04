@@ -1,5 +1,7 @@
 import "./site-runtime.js";
 import {strictMetricWinners} from "./pareto.mjs";
+import {sappExplanation, sappRefinementExplanation} from './sapp-explanation.js';
+import {starRALExplanation, rangeBaselineExplanation} from './ral-explanation.js';
 import {finisherNames, finisherParameterSummary, sourceParameters,
   hasReconstructionExplanation, reconstructionExplanation,
   connectedComponentSourceOverview, sourceMetricExplanation, chamferExplanation} from "/finisher-explanations.js";
@@ -43,6 +45,7 @@ const selectionNames = {
   localization: "Independent",
   stagewise: "Stagewise",
   truth: "LEA only (ground-truth VTs)",
+  sapp_truth: "SAPP only (ground-truth VTs)",
   joint: "Joint pipeline tuning",
 };
 const viewNames = {
@@ -52,8 +55,8 @@ const viewNames = {
 };
 const descriptions = {
   vt: "Compare reconstructed source maps across noise levels, with each method's selection protocol shown below.",
-  raw: "Fingerprint estimates before SMART-LEA refinement. Joint labels identify the pipeline that selected the initializer parameters.",
-  all: "The listed fingerprint method initializes each position; SMART-LEA refines it using the listed VT source. Raw rows show the initializer only.",
+  raw: "Direct localization before SMART-LEA refinement, including fingerprint estimates and RAL from a reconstructed VT map. Each row records its calibration protocol.",
+  all: "Compare fingerprint localization, RAL, SMART-LEA pipelines, and SAPP. RAL localizes by assigning observed peaks to ranges predicted by the listed VT map. SMART-LEA refines the listed initializer.",
 };
 let data,
   rows = [],
@@ -121,7 +124,7 @@ function readURL() {
   if (state.unification && !state.tags)
     state.tags = "unification:" + state.unification;
   state.unification = "";
-  if (!["", "pipeline", "raw"].includes(state.stage)) state.stage = "";
+  if (!["", "pipeline", "raw", "sapp"].includes(state.stage)) state.stage = "";
   if (!["asc", "desc"].includes(state.direction)) state.direction = "asc";
   if (!["2d", "3d"].includes(state.mapMode)) state.mapMode = "2d";
   if (!["A", "B", "A+B"].includes(state.ap)) state.ap = "A+B";
@@ -153,13 +156,15 @@ function visibleMethods() {
       (state.view !== "vt" || state.subset !== "pareto" || paretoResult.wins.has(m.id)) &&
       matchesTags(m) &&
       (!state.selection || m.selection === state.selection) &&
-      (state.view !== "all" || !state.stage || m.group === state.stage) &&
+      (state.view !== "all" || !state.stage || (state.stage === 'sapp' ? ['sapp','sapp_lea'].includes(m.family) :
+        m.group === state.stage && m.family !== 'sapp')) &&
       (m.search_text || m.title)
         .toLowerCase()
         .includes(state.search.toLowerCase()),
   );
 }
 function displayName(method) {
+  if (method.registered_study) return method.name;
   return state.view === "all" && method.group === "raw"
     ? "MPUrge-MAP only"
     : method.name;
@@ -171,14 +176,21 @@ const tagGroups = {
     ["family:zayets", "Zayets"],
     ["family:ransac", "RANSAC"],
     ["initializer:chamfer_knn", "Chamfer-kNN initializer"],
+    ["initializer:ral", "RAL initializer"],
     ["family:pointnet4m", "PointNet 4M"],
+    ["family:sapp", "SAPP"],
     ["matching:hungarian_log_odds", "Hungarian log odds"],
     ["grouping:components", "Local components"],
     ["checkpoint:4m", "4M checkpoint"],
   ],
+  "SMART-LEA matching": [
+    ["lea_matching:mpurge", "MPUrge matching"],
+    ["lea_matching:hungarian", "Hungarian matching"],
+  ],
   Finishing: [
     ["finisher:consumption", finisherNames.consumption],
     ["finisher:robust", finisherNames.robust],
+    ["finisher:shared_image_likelihood", "Shared-image likelihood finisher"],
     ["finisher:none", "No finisher"],
     ["finisher:cluster", "Cluster support / no consuming finisher"],
   ],
@@ -188,11 +200,19 @@ const tagGroups = {
     ["matching:triangle", "Triangle gate"],
     ["matching:crossing_allowed", "Crossings allowed"],
   ],
+  "SAPP VT supplier": [
+    ["supplier:mpurge", "Standard MPUrge"],
+    ["supplier:mpurge_robust", "MPUrge + robust finisher"],
+    ["supplier:zayets_robust", "Zayets + robust finisher"],
+    ["supplier:pointnet4m_stars_robust", "PointNet 4M stars + robust finisher"],
+    ["supplier:truth", "Ground-truth VTs (oracle)"],
+  ],
   "Peak unification": [
     ["unification:on", "On"],
     ["unification:off", "Off"],
     ["unification:n/a", "Not used"],
   ],
+  Calibration: [["calibration:mixed_noise", "One mixed-noise calibration"]],
 };
 function matchesTags(method) {
   const selected = new Set(state.tags.split(",").filter(Boolean));
@@ -248,8 +268,16 @@ function renderRoomProtocol(room) {
   const obstacleReconstruction = state.view === "vt" && state.obstacles !== "";
   $("room-label").textContent =
     `${room.id} · ${fmt(room.width_m)} × ${fmt(room.depth_m)} m · ${fmt(room.ceiling_m)} m high · ${obstacleReconstruction ? obstacleInputLabel() : `${count(room.survey_xyz.length)} survey positions`}`;
+  const visible = visibleMethods();
+  if (visible.length && visible.every(m => m.registered_study)) {
+    $("query-counts").textContent = state.view === 'vt'
+      ? 'Mixed-noise finisher calibration · independent calibration obstacle layouts · settings fixed'
+      : '600 finalist calibration observations across 10 conditions · 40 held-out queries per evaluation layout';
+    $("query-origin").innerHTML = `<p>${esc(visible[0].selection_description)}</p><p>Localisation screening: 12 queries × 10 conditions; final selection: 60 queries × 10 conditions on a different calibration noise draw. Empty calibration uses query IDs 0–59; obstacle calibration uses 60 sampled acquired survey positions in each independent calibration layout. Evaluation uses IDs 60–99 in the original query layouts. An exactly coincident reference fingerprint is excluded during MPUrge-MAP calibration.</p><p>Reconstruction has four positive-noise realizations per condition; localisation has two. Noiseless measurements are evaluated once. The new rows do not reuse the old studies’ evaluation noise draws.</p>`;
+    return;
+  }
   if (obstacleReconstruction) {
-    $("query-counts").textContent = `${state.obstacles} obstacles · ${obstacleInputCount()} measured fingerprints per AP · σ 0 m · no new calibration`;
+    $("query-counts").textContent = `${state.obstacles} obstacles · ${obstacleInputCount()} measured fingerprints per AP · σ ${state.noise} m · parameters frozen`;
     if (matchedObstacleSurvey()) {
       const mask = data.obstacle_reconstruction_protocol.common_survey_mask;
       $("query-origin").innerHTML = `<p>Every layout uses the exact same ${mask.retained_count} positions from the original ${mask.original_count}-position survey, with unchanged coordinates, heights, order and IDs. ${mask.excluded_count} positions are excluded because they are inside at least one box in any layout.</p><p>Occupancy includes a box footprint's boundary and heights from the floor through its top. No extra clearance is added. A point above a box remains eligible unless another layout blocks it.</p><p>Obstacle fingerprints were freshly acquired with the same NIST simulator settings. The zero-box control reuses the original empty-room fingerprints at these same positions. Parameters remain frozen; no calibration or search was repeated.</p><p>Truth is the union of direct, first-order and second-order source images visible at this receiver set in each layout, including obstacle reflections. Only the true-count RMSE solver receives the count; identities and coordinates remain evaluator-only. The earlier 100-query-position experiment is preserved in its original run directory and is not mixed into this comparison.</p>`;
@@ -268,7 +296,7 @@ function renderRoomProtocol(room) {
     `${count(calibration)} calibration queries · ${count(evaluation)} validation queries (held-out evaluation) · ${count(layouts.length)} layouts`;
   $("query-origin").innerHTML =
     `<p>These are ${count(total)} distinct query positions, sampled separately for each obstacle layout in the same room, independently of the survey grid. Horizontal positions are drawn uniformly inside the room, rejecting positions within ${fmt(scene.clearance_m.query_box, 2)} m of an obstacle. Heights are sampled uniformly from ${fmt(scene.query_height_m[0], 1)} to ${fmt(scene.query_height_m[1], 1)} m. The saved samples use seed ${data.config.seed}; NIST simulates the measurements at each position.</p>` +
-    `<p>The first ${fmt(100 * observations.query_calibration_fraction, 0)}% of each layout's saved query list is used for calibration and hyperparameter selection. The remainder is held out for validation (called evaluation in the results). Both splits include the same obstacle layouts; the query positions are held out, not the layouts. Query IDs do not overlap between splits, and all displayed studies use the same split.</p>` +
+    `<p>The original studies use the first ${fmt(100 * observations.query_calibration_fraction, 0)}% of each layout's saved query list for calibration and the remainder for evaluation. Their splits share obstacle layouts. The registered mixed-noise RAL study instead calibrates on independent obstacle layouts and noise draws; its own selection tab records those inputs. Evaluation query IDs remain held out.</p>` +
     `<div class="table-scroll"><table class="query-splits"><thead><tr><th>Layout</th><th>Obstacles</th><th>Calibration queries</th><th>Validation queries</th></tr></thead><tbody>${layouts.map((layout) => `<tr><td>${esc(layout.id)}</td><td>${count(layout.box_count)}</td><td>${count(layout.calibration)}</td><td>${count(layout.total - layout.calibration)}</td></tr>`).join("")}</tbody></table></div>` +
     `<p>Counts refer to distinct positions, not repeated measurements. Noise evaluation reuses the same ${count(evaluation)} held-out positions with ${count(observations.evaluation_repetitions.length)} noise realizations per level${observations.track === "direct" ? "; at zero noise, identical repeats are evaluated once" : ""}. The ${count(room.survey_xyz.length)} survey positions form a ${fmt(data.config.survey.spacing_m, 1)} m grid at heights ${scene.survey_heights_m.map((height) => fmt(height, 1)).join(" and ")} m.</p>`;
 }
@@ -286,6 +314,8 @@ function obstacleInputLabel() {
 }
 function obstacleEvaluationNote() {
   if (activeReceipt?.obstacle_count === undefined) return "";
+  if (currentMethod?.registered_study === "star_likelihood_ral")
+    return `<p class="detail-hint">${activeReceipt.obstacle_count} obstacles · ${currentRow.input_count} common survey positions · σ ${activeReceipt.level} m. Reconstruction uses measured obstacle-survey fingerprints at the same receiver coordinates outside every evaluation layout's boxes. Parameters were frozen after calibration on independent layouts and noise draws. Visible-source identities and coordinates are used only by the evaluator.</p>`;
   const matched = activeReceipt.input_protocol === "matched_survey";
   return `<p class="detail-hint">${activeReceipt.obstacle_count} obstacles · ${activeReceipt.input_count || 100} ${matched ? "common survey" : "saved layout"} positions · σ 0 m. ${matched ? "All layouts use identical receiver coordinates and original position IDs, outside every layout's boxes. Obstacle measurements come from fresh NIST simulation; the empty control reuses original measurements at those same positions." : "This earlier experiment uses different random receiver positions in each layout."} No calibration was repeated. Truth includes all distinct source images visible in these measurements, including room and obstacle reflections. Identities and coordinates are evaluator-only; the RMSE baseline additionally receives the scene/AP source count.</p><div class="source-links">${matched ? '<a href="/source?file=acquisition%2Fmatched_obstacles.py" target="_blank" rel="noopener">Common survey and simulator acquisition ↗</a>' : ""}<a href="/source?file=execution%2Fobstacle_reconstruction.py" target="_blank" rel="noopener">Frozen reconstruction and visible-source truth ↗</a></div>`;
 }
@@ -297,6 +327,11 @@ function obstacleCounts() {
       ),
     ),
   ].sort((a, b) => a - b);
+}
+function obstacleNoiseLevels() {
+  return [...new Set(data.conditions.filter((c) =>
+    c.split === "evaluation" && c.obstacle_count === Number(state.obstacles),
+  ).map((c) => c.level))].sort((a, b) => a - b);
 }
 function conditionMetric(condition, key) {
   if (state.view === "vt")
@@ -336,7 +371,7 @@ function sourceCounts(condition, kind) {
   return cases
     .map(
       (record) =>
-        `<div class="source-count-case"><small title="Stored noise seed ID ${record.repetition}">${multipleRooms ? esc(record.room) + " · " : ""}Realization ${data.config.observations[condition.split + "_repetitions"].indexOf(record.repetition) + 1}</small><strong>${count(record[kind][state.ap])}</strong></div>`,
+        `<div class="source-count-case"><small title="Stored noise seed ID ${record.repetition}">${multipleRooms ? esc(record.room) + " · " : ""}Realization ${record.realization ?? data.config.observations[condition.split + "_repetitions"].indexOf(record.repetition) + 1}</small><strong>${count(record[kind][state.ap])}</strong></div>`,
     )
     .join("");
 }
@@ -429,7 +464,8 @@ function fillControls() {
   if (!obstacleValues.includes(state.obstacles)) state.obstacles = "";
   if (state.view === "vt" && state.obstacles !== "") {
     state.split = "evaluation";
-    state.noise = "0";
+    const levels = obstacleNoiseLevels();
+    if (levels.length && !levels.includes(Number(state.noise))) state.noise = String(levels[0]);
   }
   $("obstacles").innerHTML =
     `<option value="">${state.view === "vt" ? "Empty-room survey (280 positions)" : "All layouts"}</option>` +
@@ -439,7 +475,9 @@ function fillControls() {
           `<option value="${n}">${n === "0" ? "0 (empty room)" : `${n} obstacles`}${state.view === "vt" ? " · " + obstacleInputLabel() : ""}</option>`,
       )
       .join("");
-  $("noise").innerHTML = data.config.observations.noise_levels
+  const noiseLevels = state.view === "vt" && state.obstacles !== ""
+    ? obstacleNoiseLevels() : data.config.observations.noise_levels;
+  $("noise").innerHTML = noiseLevels
     .map((v) => `<option value="${v}">${v}</option>`)
     .join("");
   if (!data.config.observations.noise_levels.includes(Number(state.noise)))
@@ -491,7 +529,7 @@ function render() {
       matchesView(m, view),
     ).length;
   const obstacleReconstruction = vt && state.obstacles !== "";
-  $("noise").disabled = calibration || obstacleReconstruction;
+  $("noise").disabled = calibration || (obstacleReconstruction && obstacleNoiseLevels().length <= 1);
   $("split").disabled = obstacleReconstruction;
   $("stage-filter").hidden = state.view !== "all";
   $("obstacles-filter").hidden = false;
@@ -504,26 +542,31 @@ function render() {
     : calibration
     ? "Calibration results select the parameters. These are not held-out performance estimates. Full-pipeline selection minimizes final localization error."
     : vt
-      ? "Settings are held fixed across these noise tests. Tuned methods use zero-noise selection; fixed baselines are labeled in the table. Source maps use the same room and survey; this is not an unseen-room evaluation."
-      : "Parameters were selected at zero noise and held fixed for these noise tests. Query positions are held out within the same room; this is not an unseen-room evaluation.";
+      ? "Settings are held fixed across these noise tests. Calibration is recorded per method: original rows use zero-noise selection; the shared-image/RAL study uses its declared mixed-noise calibration and separate obstacle layouts. Source maps use the same room; this is not an unseen-room evaluation."
+      : "Each method keeps one fixed parameter set across these noise tests. The selection badge distinguishes zero-noise and mixed-noise calibration; open the method for its layouts and noise-draw protocol. Query positions are held out within the same room; this is not an unseen-room evaluation.";
   $("split").options[0].textContent = vt
     ? "Fixed-parameter noise evaluation"
     : "Held-out query evaluation";
   if (vt && state.ap === "A+B")
     $("split-note").textContent += " A+B matches within each AP, then aggregates; cross-AP matches are forbidden.";
+  const shown = visibleMethods();
+  const registeredOnly = shown.length && shown.every(m => m.registered_study);
+  const selectedRuns = new Set(shown.map(m => m.run));
+  const selectedStudies = (data.studies || []).filter(s => selectedRuns.has(s.name));
   const room = data.rooms[0],
-    status = data.status;
+    status = registeredOnly && selectedStudies.length === 1 ? selectedStudies[0] : data.status;
+  const displayedTrials = registeredOnly ? status.completed_trials || 0 : data.trials.length;
   $("run-state").textContent =
     status.state === "complete"
       ? "Experiment complete"
       : status.state.replaceAll("_", " ");
   $("trial-state").textContent =
-    `${count(data.trials.length)} / ${count(status.target_trials)} selection trials`;
+    `${count(displayedTrials)} / ${count(status.target_trials)} selection trials`;
   $("opt-progress").max = status.target_trials || 1;
-  $("opt-progress").value = data.trials.length;
+  $("opt-progress").value = displayedTrials;
   $("room-description").textContent =
     `${data.rooms.length} ${data.rooms.length === 1 ? "room" : "rooms"} · ${data.config.survey.spacing_m} m survey`;
-  const studies = data.studies || [{ name: data.config.name }];
+  const studies = registeredOnly ? selectedStudies : data.studies || [{ name: data.config.name }];
   $("dataset-description").textContent = studies.map((s) => s.name).join(" · ");
   renderRoomProtocol(room);
   $("track-label").textContent =
@@ -622,13 +665,15 @@ function render() {
       best ? best.method.title : "No matching results",
     ],
     [
-      rows.length && rows.every((r) => r.method.selection === "fixed") ? "Parameter protocol" : "Selection noise",
-      rows.length && rows.every((r) => r.method.selection === "fixed") ? "Fixed" : "0 <small>m</small>",
-      "Fixed baselines or zero-noise tuning; settings frozen across noise levels",
+      "Calibration protocol",
+      rows.some(r => r.method.registered_study)
+        ? (rows.every(r => r.method.registered_study) ? 'Mixed-noise' : 'Per method')
+        : rows.length && rows.every(r => r.method.selection === 'fixed') ? 'Fixed' : '0 <small>m</small>',
+      "One frozen configuration per method; open its selection tab for calibration noise, layouts and draws",
     ],
     [
       "Search coverage",
-      count(data.trials.length),
+      count(displayedTrials),
       "Completed selection trials across the experiment",
     ],
   ];
@@ -833,7 +878,7 @@ function obstacleBreakdown() {
   );
   const groups = Object.entries(condition?.obstacle_metrics || {});
   if (!groups.length) return "";
-  return `<h3>Localization by obstacle count</h3><div class="table-scroll"><table class="obstacle-breakdown"><thead><tr><th>Obstacles</th><th>Query estimates</th><th>Mean (m)</th><th>RMSE (m)</th><th>Median (m)</th><th>P90 (m)</th></tr></thead><tbody>${groups.map(([n, metrics]) => `<tr><td>${n}</td><td>${count(metrics.query_count)}</td>${["mean_m", "rmse_m", "median_m", "p90_m"].map((key) => `<td>${fmt(metrics[key])}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="inline-note">Each column uses the saved predictions for that obstacle count. Query estimates include noise repetitions. Calibration used all four layouts at zero noise.</p>`;
+  return `<h3>Localization by obstacle count</h3><div class="table-scroll"><table class="obstacle-breakdown"><thead><tr><th>Obstacles</th><th>Query estimates</th><th>Mean (m)</th><th>RMSE (m)</th><th>Median (m)</th><th>P90 (m)</th></tr></thead><tbody>${groups.map(([n, metrics]) => `<tr><td>${n}</td><td>${count(metrics.query_count)}</td>${["mean_m", "rmse_m", "median_m", "p90_m"].map((key) => `<td>${fmt(metrics[key])}</td>`).join("")}</tr>`).join("")}</tbody></table></div><p class="inline-note">Each row uses the saved predictions for that obstacle count. Query estimates include noise repetitions. See Search history for this method’s calibration conditions and parameter selection.</p>`;
 }
 async function renderDetail() {
   const version = ++tabVersion;
@@ -865,6 +910,7 @@ async function renderDetail() {
         ? ""
         : `<p class="inline-note">${obstacleLabel()}</p>`) +
       obstacleBreakdown() +
+      ((activeReceipt.split === 'evaluation' && (activeReceipt.method === 'joint' || activeReceipt.method.startsWith('smart_lea') || /_(lea|joint)$/.test(activeReceipt.method))) ? `<p><a class="button subtle" href="/smart-lea.html?trial=${activeReceipt.id}">Inspect SMART-LEA vector field →</a></p>` : '') +
       `<h3>How this configuration was selected</h3><p>${selectionExplanation()}</p>${activeReceipt.obstacle_count !== undefined ? obstacleEvaluationNote() : currentMethod.derived ? '<p class="detail-hint">This is a saved intermediate stage of the joint experiment. Its parameters were selected by final localization error, not by this component’s own score. No additional experiment was run.</p>' : ""}<h3>Evaluation across noise levels</h3>` +
       lineChart(
         [
@@ -927,6 +973,8 @@ async function renderDetail() {
   }
 }
 function selectionExplanation() {
+  if (currentMethod.registered_study) return esc(currentMethod.selection_description);
+  if (['sapp','sapp_lea'].includes(currentMethod.family)) return esc(currentMethod.selection_description);
   if (currentMethod.initializer === 'chamfer_knn')
     return (currentMethod.selection === 'joint'
       ? `${esc(currentMethod.source_full_name)}, Chamfer-kNN and SMART-LEA are selected jointly by final mean 3D localization error. ${currentMethod.group === 'vt' ? 'This row displays the saved source stage; its OSPA did not select the configuration. ' : currentMethod.group === 'raw' ? 'This row displays the saved Chamfer initializer before refinement. ' : ''}`
@@ -965,6 +1013,32 @@ function selectionExplanation() {
   }[currentMethod.selection];
 }
 const parameterLabels = {
+  scale_m: 'Student-t range scale s (m)',
+  degrees_freedom: 'Student-t degrees of freedom ν',
+  range_limit_m: 'Range support upper bound R (m)',
+  association_iterations: 'Survey responsibility / global-count updates',
+  initial_source_count: 'Initial expected count per VT',
+  initial_clutter_count: 'Initial unexplained peak count per fingerprint',
+  source_pseudocount: 'Source prior count aᵤ',
+  source_prior_exposure: 'Source prior exposure eᵤ (survey positions)',
+  clutter_pseudocount: 'Clutter prior count a꜀',
+  clutter_prior_exposure: 'Clutter prior exposure e꜀ (survey positions)',
+  intensity_floor: 'Minimum expected count per VT',
+  intensity_ceiling: 'Maximum expected count per VT',
+  clutter_floor: 'Minimum unexplained peak count',
+  clutter_ceiling: 'Maximum unexplained peak count',
+  bandwidth_spacing_factor: 'Spatial bandwidth / median survey spacing',
+  field_prior_weight: 'Global spatial prior weight η',
+  residual_weight: 'Unexplained survey density weight κ',
+  survival: 'Query survival fraction sᵥ',
+  innovation_count: 'Query innovation peak count ξ',
+  coarse_step_m: 'Initial 3D grid step (m)',
+  refine_step_m: 'Final MAP refinement step (m)',
+  padding_spacing_factor: 'Grid padding / median survey spacing',
+  support_spacing_factor: 'Allowed distance to survey / median spacing',
+  refine_starts: 'MAP positions retained at each refinement round',
+  decode: 'Position decoder',
+  posterior_temperature: 'Posterior temperature T (median decoder only)',
   starts: "Independent numerical starts",
   max_iterations: "Maximum assignment / refit iterations",
   max_nfev: "Maximum evaluations per source refit",
@@ -998,7 +1072,7 @@ function parameterTable(parameters, title) {
   );
   const isMap =
     title.includes("MPUrge-MAP") || title.includes('Chamfer-kNN') || activeReceipt.method === "mpurge_map" || activeReceipt.method === 'chamfer_knn';
-  const groups = [
+  const groups = currentMethod.family === 'sapp' && !title.startsWith('Frozen') ? [['', scalar.map(([k]) => k)]] : [
     ["Numerical optimization", ["starts", "max_iterations", "max_nfev", "relative_tolerance", "seed"]],
     [
       "Survey neighborhoods",
@@ -1041,7 +1115,7 @@ function parameterTable(parameters, title) {
       .map(([label, keys]) => {
         const content = rows(keys);
         return content
-          ? `<h4 class="parameter-group">${esc(label)}</h4><table class="parameter-table"><tbody>${content}</tbody></table>`
+          ? `${label ? `<h4 class="parameter-group">${esc(label)}</h4>` : ''}<table class="parameter-table"><tbody>${content}</tbody></table>`
           : "";
       })
       .join("") +
@@ -1062,6 +1136,28 @@ function parameterTable(parameters, title) {
   );
 }
 function renderParameters(panel) {
+  if (currentMethod.registered_study) {
+    const groups = {...currentMethod.registered_source_parameters, ...activeReceipt.parameters};
+    panel.innerHTML = Object.entries(groups).map(([name, values]) => `<h3>${esc(name === 'ral' ? 'RAL — visibility α = 0' : name)}</h3><pre>${esc(JSON.stringify(values, null, 2))}</pre>`).join('') +
+      `<p>${selectionExplanation()}</p><p>${esc(currentMethod.parameter_notes || 'RAL α controls visibility and is fixed to zero. MPUrge/SMART-LEA α controls their range-versus-pattern dissimilarity; these are distinct parameters.')}</p>` + codeLinks();
+    return;
+  }
+  if (currentMethod.family === 'sapp_lea') {
+    panel.innerHTML = Object.entries(currentMethod.parameter_groups).map(([name, keys]) =>
+      parameterTable(Object.fromEntries(keys.map(k => [k, activeReceipt.parameters[k]])), name)).join('') +
+      Object.entries(currentMethod.sapp_parameter_groups).map(([name, keys]) =>
+        parameterTable(Object.fromEntries(keys.map(k => [k, activeReceipt.frozen.sapp[k]])), 'Frozen SAPP: '+name)).join('') +
+      (activeReceipt.frozen?.source ? parameterTable(activeReceipt.frozen.source, 'Frozen VT supplier parameters') : '') +
+      `<h3>Selection protocol</h3><p>${selectionExplanation()}</p><p>Only the three SMART-LEA settings above are selected in this experiment. At range weight α = 1, the pattern window is inactive. Peak unification is off. Both stages use the same saved VT map.</p>` + codeLinks(['Composition constructors']);
+    return;
+  }
+  if (currentMethod.family === 'sapp') {
+    panel.innerHTML = Object.entries(currentMethod.parameter_groups).map(([name, keys]) =>
+      parameterTable(Object.fromEntries(keys.map(k => [k, activeReceipt.parameters[k]])), name)).join('') +
+      (activeReceipt.frozen?.source ? parameterTable(activeReceipt.frozen.source, 'Frozen VT supplier parameters') : '') +
+      `<h3>Selection protocol</h3><p>${selectionExplanation()}</p><p>The literal constructor records numerical median convergence tolerance and iteration cap. These are not searched. SAPP has no peak unification or SMART-LEA stage.</p>` + codeLinks(['Composition constructors']);
+    return;
+  }
   if (hasReconstructionExplanation(currentMethod)) {
     const other = currentMethod.selection === "ospa" || currentMethod.exploratory ? {} :
       Object.fromEntries(Object.entries(activeReceipt.parameters).filter(([key]) => key !== "source"));
@@ -1134,6 +1230,22 @@ function codeLinks(groups = Object.keys(currentMethod.code || {})) {
     .join("");
 }
 function renderCode(panel) {
+  if (currentMethod.registered_study) {
+    if (currentMethod.registered_code_description) {
+      panel.innerHTML = '<h3>Injected components and saved computations</h3><p>' + esc(currentMethod.registered_code_description) + '</p>' + codeLinks();
+      return;
+    }
+    panel.innerHTML = '<h3>Injected components and saved computations</h3><p>The constructor injects local MPUrge-star proposals, the shared-image likelihood finisher, and RAL or MPUrge-MAP, optionally followed by SMART-LEA. The finisher’s existing maps are reused only for the identical measured survey and frozen settings. Localisation predictions, calibration trials and map provenance are saved separately; opening this tab never recalibrates.</p>' + codeLinks();
+    return;
+  }
+  if (currentMethod.family === 'sapp_lea') {
+    panel.innerHTML = `<h3>SAPP initializer → SMART-LEA receiver refinement</h3><p>The literal constructor injects the calibrated SAPP initializer and the selected SMART-LEA matcher. They share one VT map. This experiment reuses SAPP's saved receiver positions and sources for the identical survey, noise, obstacle layout and realization.</p><p>Calibration evaluates the complete grid on all 240 queries. A four-update trajectory supplies its identical one- and two-update prefixes, avoiding duplicate computation. Selected evaluations save both initial and final positions, each matching/update trace, fallback statuses and the upstream receipt. Replay checks only this experiment's numerical dependencies and observations.</p>` + codeLinks();
+    return;
+  }
+  if (currentMethod.family === 'sapp') {
+    panel.innerHTML = `<h3>Independent SAPP components</h3><p>The literal constructor injects the VT supplier, normalized Student range kernel, soft survey responsibilities, spatial visibility/residual field, Poisson likelihood, and 3D decoder.</p><p>Saved upstream source maps are reused for the identical empty survey, AP, noise and realization. SAPP fitting and query evaluation are recorded separately; completed outcomes and scalar search trials are reused on restart. SAPP checks only its own numerical dependencies and the dataset for replay. Adding SAPP does not invalidate other methods' saved results.</p>` + codeLinks();
+    return;
+  }
   if (hasReconstructionExplanation(currentMethod)) {
     panel.innerHTML = reconstructionExplanation(currentMethod, activeReceipt) +
       `<section class="algorithm-cache"><h3>Execution &amp; caching</h3><p>Step links above open the numerical functions. The constructor assembles the proposer${currentMethod.finisher ? " and selected finisher" : ""}; the execution layer caches ${currentMethod.family === "mpurge" ? "pair matches, source proposals and final source maps" : "source proposals and final source maps"} separately.</p><p>Saved outcomes are read from this run's receipt. This explanation does not rerun calibration or reconstruction.</p><p class="inline-note">Run: ${esc(activeReceipt.run || currentMethod.run || data.config.name)} · Receipt: <code>${esc(activeReceipt.id)}</code></p>` +
@@ -1154,6 +1266,23 @@ function renderCode(panel) {
     ]);
 }
 function renderMethod(panel) {
+  if (currentMethod.registered_study) {
+    panel.innerHTML = (currentMethod.registered_study === 'range_localization_baselines'
+      ? rangeBaselineExplanation(currentMethod, activeReceipt) : starRALExplanation(currentMethod)) + codeLinks();
+    return;
+  }
+  if (currentMethod.family === 'sapp_lea') {
+    panel.innerHTML = sappRefinementExplanation(currentMethod.refinement_matcher) +
+      `<details><summary>SAPP initializer: full likelihood and decoder</summary>${sappExplanation()}</details>` +
+      `<details><summary>Calibration and evaluation protocol</summary><p>${selectionExplanation()}</p></details>` +
+      codeLinks(['Composition constructors', 'Algorithm steps', 'Execution and experiment configuration']);
+    return;
+  }
+  if (currentMethod.family === 'sapp') {
+    panel.innerHTML = sappExplanation() + `<details><summary>Calibration and evaluation protocol</summary><p>${selectionExplanation()}</p></details>` +
+      codeLinks(['Composition constructors', 'Algorithm steps', 'Execution and experiment configuration']);
+    return;
+  }
   if (hasReconstructionExplanation(currentMethod)) {
     panel.innerHTML = reconstructionExplanation(currentMethod, activeReceipt) +
       obstacleEvaluationNote() +
@@ -1284,6 +1413,26 @@ function searchPlot(trials) {
   return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Calibration trial loss and best-so-far loss"><path d="M${L} ${T}V${h - B}H${w - R}" fill="none" stroke="#d6e0dc"/><text x="${L - 6}" y="${T + 8}" text-anchor="end" font-size="10" fill="#6c7c76">${fmt(max, 2)}</text><text x="${L - 6}" y="${h - B}" text-anchor="end" font-size="10" fill="#6c7c76">0</text>${dots}<polyline points="${points.join(" ")}" fill="none" stroke="#16836e" stroke-width="2"/><text x="${L}" y="${h - 8}" font-size="10" fill="#6c7c76">Trial 1</text><text x="${w - R}" y="${h - 8}" text-anchor="end" font-size="10" fill="#6c7c76">Trial ${ordered.at(-1).number + 1}</text></svg>`;
 }
 function renderSearch(panel) {
+  if (currentMethod.registered_study) {
+    const s = currentMethod.registered_search || {};
+    const trials = currentMethod.registered_trials || [];
+    if (currentMethod.registered_study === 'range_localization_baselines') {
+      panel.innerHTML = `<h3>${currentMethod.registered_kind === 'full' ? 'Frozen matcher-replacement control' : 'One calibration-selected constant'}</h3><p>${selectionExplanation()}</p><p>${esc(s.strategy)}</p><p>${esc(s.note)}</p><h3>Search domain and selected values</h3><pre>${esc(JSON.stringify({domain:s.domain, selected:s.selected, calibration_conditions:s.calibration_conditions},null,2))}</pre>` +
+        (trials.length ? `<div class="table-scroll"><table><thead><tr><th>Phase</th><th>Calibration mean (m)</th><th>Effective scale (m)</th></tr></thead><tbody>${trials.map(t=>`<tr><td>${esc(t.phase)}</td><td>${fmt(t.loss,6)}</td><td>${fmt(t.parameters.effective_scale_m,9)}</td></tr>`).join('')}</tbody></table></div>` : '') +
+        `<details><summary>Inherited upstream search: domains and sampling strategy</summary><pre>${esc(JSON.stringify(s.inherited_search,null,2))}</pre></details>` + codeLinks(['Execution and experiment configuration']);
+      return;
+    }
+    if (currentMethod.registered_kind === 'vt') {
+      const source = currentMethod.registered_source_search;
+      panel.innerHTML = `<h3>Recorded finisher calibration</h3><p>${selectionExplanation()}</p><pre>${esc(JSON.stringify(source,null,2))}</pre><div class="table-scroll"><table><thead><tr><th>Stage</th><th>Calibration loss</th><th>Parameters</th></tr></thead><tbody>${trials.map(t => `<tr><td>${esc(t.phase)}${t.failure ? ' — failed' : ''}</td><td>${fmt(t.loss,6)}</td><td><details><summary>Settings</summary><pre>${esc(JSON.stringify(t.parameters,null,2))}</pre></details></td></tr>`).join('')}</tbody></table></div>` + codeLinks();
+      return;
+    }
+    panel.innerHTML = `<h3>One fixed configuration across conditions</h3><p>${selectionExplanation()}</p><p>${esc(s.strategy || 'The completed source-finisher calibration is reused.')}</p>` +
+      Object.entries(s.spaces || {}).map(([name, grid]) => `<h3>${esc(name)}</h3><pre>${esc(Object.entries(grid).map(([k,v]) => k+': ['+v.join(', ')+']').join('\n× '))}</pre>`).join('') +
+      `<p>Search seeds: ${esc(JSON.stringify(s.seeds || {}))}. Screening uses 12 queries per condition; the three finalists use an independent calibration noise draw and all 60 positions per condition. Final selection averages the 10 condition errors equally.</p><h3>Recorded ${esc(currentMethod.registered_kind)} trials</h3>` +
+      `<div class="table-scroll"><table><thead><tr><th>Stage</th><th>Calibration loss</th><th>Parameters</th></tr></thead><tbody>${trials.map(t => `<tr><td>${esc(t.phase)}</td><td>${fmt(t.loss,6)}</td><td><details><summary>Settings</summary><pre>${esc(JSON.stringify(t.parameters,null,2))}</pre></details></td></tr>`).join('')}</tbody></table></div>` + codeLinks(['Execution and experiment configuration']);
+    return;
+  }
   if (currentMethod.exploratory) {
     panel.innerHTML = `<h3>No new hyperparameter search</h3><p>${selectionExplanation()}</p>${parameterTable(activeReceipt.parameters, "Frozen numerical settings")}`;
     return;
@@ -1301,12 +1450,19 @@ function renderSearch(panel) {
       `<p class="detail-hint">${esc(currentMethod.search_description)}</p>`,
     );
   const spec = currentMethod.search_spec;
+  if (currentMethod.family === 'sapp') {
+    const screening = currentMethod.screening_trials || [];
+    panel.insertAdjacentHTML('afterbegin', `<details class="receipt-details"><summary>${screening.length} screening trials — 48 calibration queries each</summary><p>These losses only choose finalists. The main table and curve below use all 240 calibration queries.</p><div class="table-scroll"><table class="search-table"><thead><tr><th>Screen</th><th>Mean 3D error (m)</th><th>Parameters</th></tr></thead><tbody>${screening.map(t => `<tr><td>${t.number+1}</td><td>${fmt(t.loss,5)}</td><td><details><summary>Settings</summary><pre>${esc(JSON.stringify(t.parameters,null,2))}</pre></details></td></tr>`).join('')}</tbody></table></div></details>`);
+  }
   if (spec) panel.insertAdjacentHTML("afterbegin", `<section class="method-section search-space"><h3>${esc(spec.strategy)}</h3><p>${count(spec.budget)} planned configurations from ${count(spec.effective_configurations)} effective combinations (${count(spec.raw_configurations)} before collapsing inactive parameters).${spec.seed == null ? "" : ` RNG seed: <code>${spec.seed}</code> (base seed ${spec.base_seed}).`}</p>${Object.entries(spec.grids).map(([stage, grid]) => `<h4>${esc(stage)}</h4><pre>${Object.entries(grid).map(([key, values]) => `${key}: [${values.join(", ")}]`).map(esc).join("\n× ")}</pre>`).join("")}<p class="inline-note">${esc(spec.notes)}</p>${Object.keys(activeReceipt.frozen || {}).length ? `<details><summary>Frozen upstream settings</summary><pre>${esc(JSON.stringify(activeReceipt.frozen, null, 2))}</pre></details>` : ""}</section>`);
   $("trial-search").oninput = () => {
     trialSearch = $("trial-search").value;
     searchPage = 0;
     renderTrialRows(trials);
   };
+  if (spec?.screening_budget) {
+    panel.querySelector('.search-space > p').textContent = `${count(spec.screening_budget)} screening configurations; up to ${count(spec.budget)} full-calibration finalists. The Cartesian space contains ${count(spec.effective_configurations)} effective combinations (${count(spec.raw_configurations)} before collapsing inactive settings). RNG seed: ${spec.seed}.`;
+  }
   $("trial-sort").onchange = () => {
     trialSort = $("trial-sort").value;
     searchPage = 0;
@@ -1646,16 +1802,18 @@ function distribution(errors) {
     .join(" ");
   return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Cumulative distribution of 3D query errors"><path d="M${L} ${T}V${h - B}H${w - R}" fill="none" stroke="#d7e2dc"/>${[0, 0.5, 1].map((v) => `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#78867f">${v * 100}%</text>`).join("")}<polyline points="${L},${h - B} ${points}" stroke="#16836e" stroke-width="2" fill="none"/><text x="${L}" y="${h - 12}" font-size="10">0 m</text><text x="${w - R}" y="${h - 12}" text-anchor="end" font-size="10">${fmt(max)} m</text></svg>`;
 }
-function tree(value) {
+function tree(value, key = '') {
   if (value && typeof value === "object") {
     if (value.shape)
       return `<details open><summary>Array [${value.shape.join(", ")}] · ${value.dtype} · ${count(value.bytes)} bytes · row ${value.start}</summary><pre>${esc(JSON.stringify(value.preview, null, 2))}</pre>${currentArtifact && value.shape[0] > value.start + 30 ? `<button class="button" data-field="${esc(value.field)}" data-start="${value.start + 30}">Next 30 rows</button>` : ""}</details>`;
     return `<div class="tree">${Object.entries(value)
       .map(
-        ([k, v]) => `<div><span class="key">${esc(k)}</span>: ${tree(v)}</div>`,
+        ([k, v]) => `<div><span class="key">${esc(k)}</span>: ${tree(v, k)}</div>`,
       )
       .join("")}</div>`;
   }
+  if (['sapp','sapp_lea'].includes(currentMethod.family) && ['saved_receipt','selected_receipt'].includes(key) && /^[a-f0-9]{64}$/.test(value))
+    return `<a href="/construction?trial=${value}&component=sources" target="_blank" rel="noopener">Upstream receipt ${value.slice(0,12)} ↗</a>`;
   if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value))
     return `<button class="ref" data-ref="${value}">Open batch ${value.slice(0, 12)} ↗</button>`;
   return esc(value);
@@ -1695,6 +1853,30 @@ async function openArtifact(id, remember = true, field = "", start = 0) {
 }
 function renderEvidence(panel) {
   const cases = casesForMethod();
+  if (currentMethod.registered_study) {
+    panel.innerHTML = `<h3>Saved result provenance</h3><p>${selectionExplanation()}</p><pre>${esc(JSON.stringify(cases.map(c => ({title:c.title, repetition:c.repetition, audit:c.audit})),null,2))}</pre>` + codeLinks();
+    return;
+  }
+  if (currentMethod.family === 'sapp_lea' && cases.length) {
+    selectedCase = Math.min(selectedCase, cases.length - 1);
+    const record = cases[selectedCase];
+    const initial = loaded.cases.find(c => c.kind === 'initial' && c.room === record.room &&
+      c.layout === record.layout && c.repetition === record.repetition);
+    panel.innerHTML = `<p>Saved associations between query peaks and supplied VTs, separately within each AP. Each update minimizes the sum of squared range residuals over these associations.</p>${caseSelector(cases)}<label>Query<select id="sapp-evidence-query">${record.query_ids.map((id,i) => `<option value="${i}">Query ID ${id}</option>`).join('')}</select></label><div id="sapp-query-trace"></div><details><summary>Upstream SAPP and VT receipts</summary>${tree({saved_receipt: record.audit.initial.saved_receipt, supplier: record.audit.initial.sapp.supplier})}</details>`;
+    const showQuery = () => {
+      const i = Number($('sapp-evidence-query').value);
+      const steps = record.audit.refinement.iterations[i];
+      $('sapp-query-trace').innerHTML = `<p>SAPP error: <strong>${fmt(initial.errors[i],6)} m</strong> → final error: <strong>${fmt(record.errors[i],6)} m</strong>. These compare receiver coordinates with truth after inference.</p>` +
+        steps.map((step,t) => `<section><h3>Update ${t+1}</h3><p>${step.fit ? `Range solver: ${esc(step.fit.status)} · ${step.fit.evaluations ?? 0} evaluations` : 'No associations; returned the original SAPP position'}.</p><div class="table-scroll"><table><thead><tr><th>AP</th><th>Query peak index</th><th>Supplied VT index</th><th>Matching cost (m)</th><th>Range residual after update (m)</th></tr></thead><tbody>${step.associations.map((a,k) => `<tr><td>${esc(a[0])}</td><td>${a[1]}</td><td>${a[2]}</td><td>${fmt(a[3],6)}</td><td>${fmt(step.fit?.residuals?.[k],6)}</td></tr>`).join('')}</tbody></table></div></section>`).join('') +
+        '<p class="inline-note">Indices are zero-based in the saved query and per-AP VT arrays. Matching cost is evaluated before the update. A residual is predicted range minus measured range at the solver output; failed solver outputs are discarded and the final position returns to SAPP. No numeric residual is shown when the geometry check fails.</p>';
+    };
+    $('evidence-case').value = selectedCase;
+    $('evidence-case').onchange = () => { selectedCase = Number($('evidence-case').value); renderDetail(); };
+    $('sapp-evidence-query').onchange = showQuery;
+    showQuery();
+    panel.insertAdjacentHTML('beforeend', codeLinks(['Composition constructors', 'Algorithm steps']));
+    return;
+  }
   if (!cases.length) {
     panel.innerHTML =
       '<p class="detail-hint">No numerical cases were produced by this trial.</p>';

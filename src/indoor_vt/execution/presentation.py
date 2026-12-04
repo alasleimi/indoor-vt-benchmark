@@ -33,6 +33,11 @@ def expression(value, indent=0):
 
 
 def construction(receipt, config, component='sources'):
+    if 'registered_construction' in receipt:
+        saved = receipt['registered_construction']
+        return dict(code=saved.get(component, saved['localization']),
+                    notes=receipt.get('construction_notes', []), receipt_id=receipt['id'],
+                    component=component, parameters=receipt['parameters'], frozen=receipt.get('frozen', {}))
     method, p, frozen = receipt['method'], receipt['parameters'], receipt.get('frozen') or {}
     unify = receipt.get('unify')
     if method.startswith('pointnet4m_'):

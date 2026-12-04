@@ -6,6 +6,20 @@ from numba import njit
 from .costs import absolute_difference
 
 
+@dataclass(frozen=True)
+class FullRangeHungarianMatcher:
+    """Maximum-cardinality one-to-one matching of squared range differences."""
+
+    def match_array(self, measured, predicted):
+        from scipy.optimize import linear_sum_assignment
+        measured, predicted = np.asarray(measured), np.asarray(predicted)
+        if not len(measured) or not len(predicted):
+            return np.empty((0, 3))
+        cost = (measured[:, None] - predicted[None, :]) ** 2
+        left, right = linear_sum_assignment(cost)
+        return np.column_stack((left, right, cost[left, right]))
+
+
 @njit(cache=True)
 def _subset(pair_cost):
     m, n = pair_cost.shape
