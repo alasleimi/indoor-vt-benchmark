@@ -1,0 +1,19 @@
+{
+  "checkpoint": "radial-53856.pt",
+  "sha256": "97dbd2a4beb6b17b4025d62b95608dcd8719efff8802d1884021176bc7b1d977",
+  "updates": 53856,
+  "archive_validation_loss_cm": 13.25855702161789,
+  "config": {
+    "width": 24,
+    "heads": 4,
+    "depth": 3,
+    "steps": 5,
+    "solver": "radial",
+    "signed": false,
+    "null": false,
+    "angular": false,
+    "lr": 0.001,
+    "warmup": 0
+  },
+  "scale_m": 3.8375434172819975
+}

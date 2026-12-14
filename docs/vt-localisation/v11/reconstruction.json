@@ -1,0 +1,33 @@
+{
+  "generator": {
+    "alpha": 0.7,
+    "half_window": 2,
+    "neighbors": 5
+  },
+  "finisher": {
+    "image_scale_multiplier": 2.0,
+    "image_weight": 40.0,
+    "model": {
+      "background_fraction": 0.05,
+      "complexity_multiplier": 2.0,
+      "coordinate_evaluations": 100,
+      "detection_pseudocount": 1.0,
+      "exact_proposals": true,
+      "fully_relaxed": true,
+      "noise_multiplier": 1.0,
+      "operation_budget": 300,
+      "proposal_refinements": 2,
+      "relocation": false,
+      "residual_floor_m": 0.01
+    },
+    "numerics": {
+      "coordinate_scaling": "shared_information",
+      "image_aware_ranking": false,
+      "proposal_backend": "gpu",
+      "reuse_deletion_terms": true,
+      "tolerance": 1e-05
+    },
+    "prescreen_before_refinement": true,
+    "replacement_evaluations": 4
+  }
+}
