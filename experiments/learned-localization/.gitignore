@@ -1,0 +1,9 @@
+*.csv
+*.npz
+*.pt
+*.npy
+*.log
+*.err
+*.lock
+*.tmp
+paired-starts-20261220/checkpoints.json

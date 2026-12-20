@@ -6,11 +6,15 @@ every call, including calls at a different set of coordinates.
 """
 
 import os
+from contextvars import ContextVar
 import numpy as np
 import torch
 
 _cache = {}
 _graphs = {}
+# A concurrent survey fit can run on a worker that is replaying training
+# graphs. Opt out of capturing a new graph in that context only.
+avoid_graph_capture = ContextVar("avoid_bethe_graph_capture", default=False)
 
 
 def excluding_sum(t, axis):
@@ -76,7 +80,7 @@ def solve_batch(w, *, iterations=512, warm=None):
 @torch.inference_mode()
 def solve_graph(w, *, iterations=512, warm=None):
     """Capture 16 unchanged message updates to reduce Windows launch overhead."""
-    if not w.shape[1] or not w.shape[2]:
+    if avoid_graph_capture.get() or not w.shape[1] or not w.shape[2]:
         return solve_batch(w, iterations=iterations, warm=warm)
     shape = tuple(w.shape)
     if shape not in _graphs:
