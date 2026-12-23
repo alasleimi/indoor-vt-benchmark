@@ -1,0 +1,134 @@
+{
+  "checkpoints": {
+    "uniform": {
+      "file": "uniform-599904.pt",
+      "sha256": "7566af1542190b8436e1371ba15ac43045109b0408781ff3f37983bd815ac2b7",
+      "updates": 599904,
+      "optimizer": true
+    },
+    "sparse": {
+      "file": "sparse-425664.pt",
+      "sha256": "2b32bc4df18adab7796e462bdbe8eb23fdacdd7ee5a2cf19151416042ed1efb0",
+      "updates": 425664,
+      "optimizer": true
+    },
+    "random": {
+      "file": "random-587520.pt",
+      "sha256": "8a4f8b51688a416622ad1eca1defd0885e86b5f8f2091fed2f9dc637227e8608",
+      "updates": 587520,
+      "optimizer": true
+    },
+    "frozen": {
+      "file": "frozen-154080.pt",
+      "sha256": "473fdd9ee26e341e64a6c0c671cfe545c4206cca185f5172eb0e7c861d897eb4",
+      "updates": 154080,
+      "optimizer": true
+    },
+    "joint": {
+      "file": "joint-194112.pt",
+      "sha256": "f3a72c10ac2ca9c0832b9f497f68061c8bff779235148cc05f86b270d44ef961",
+      "updates": 194112,
+      "optimizer": true
+    },
+    "ctrl": {
+      "file": "ctrl-431424.pt",
+      "sha256": "fdfb675dcbf71aa3eba92f724f1b5b53e1ae97f4909d9335f7e2b46dc1587529",
+      "updates": 431424,
+      "optimizer": true,
+      "settings": {
+        "exact_weight": 0.5,
+        "penalty": 1,
+        "draws": 1
+      }
+    },
+    "A": {
+      "file": "A-427680.pt",
+      "sha256": "3344909b2d7465eacbadc3b5582d72ed4e61352692c2cd1cd001ee4571b40668",
+      "updates": 427680,
+      "optimizer": true,
+      "settings": {
+        "exact_weight": 0.1,
+        "penalty": 1,
+        "draws": 1
+      }
+    },
+    "B": {
+      "file": "B-429408.pt",
+      "sha256": "614d065d821187a046fd85e46c5143a97b47cf6b12fe621e0d4fb7eded60019b",
+      "updates": 429408,
+      "optimizer": true,
+      "settings": {
+        "exact_weight": 0.5,
+        "penalty": 0,
+        "draws": 1
+      }
+    },
+    "C": {
+      "file": "C-432576.pt",
+      "sha256": "15b033ea7accefde2b50518b76aa1e295621260db00885e84e92a80f78e69c6c",
+      "updates": 432576,
+      "optimizer": true,
+      "settings": {
+        "exact_weight": 0.1,
+        "penalty": 0,
+        "draws": 1
+      }
+    },
+    "D": {
+      "file": "D-430848.pt",
+      "sha256": "e6fe39902b35583443f373c628a4d6975cbd395a6c38983fc0788d0a897e7b51",
+      "updates": 430848,
+      "optimizer": true,
+      "settings": {
+        "exact_weight": 0.0,
+        "penalty": 0,
+        "draws": 1
+      }
+    },
+    "E": {
+      "file": "E-431136.pt",
+      "sha256": "2fe2a4748c29d8b2ace82a52daa2861a946dd656845c2b309789f005bb1d51d5",
+      "updates": 431136,
+      "optimizer": true,
+      "settings": {
+        "exact_weight": 0.5,
+        "penalty": 1,
+        "draws": 4
+      }
+    },
+    "pretrain": {
+      "file": "pretrain-3168.pt",
+      "sha256": "edc8921f6d3eafbc3622786bc7d84aea5cf19006e799fd5c3dffbfa6a2ea793a",
+      "updates": 3168,
+      "optimizer": false
+    },
+    "sparse-parent": {
+      "file": "sparse-parent-215424.pt",
+      "sha256": "327b0719790c44fd27d67a41728528851026ce0e0be267f94d2aaefc331c7e4d",
+      "updates": 215424,
+      "optimizer": true
+    },
+    "random-parent": {
+      "file": "random-parent-351648.pt",
+      "sha256": "3ff40906ebfc7cd11380f537322fe7205c22fbece9f2568619b4adf3d38b3ad5",
+      "updates": 351648,
+      "optimizer": true
+    },
+    "xyz-parent": {
+      "file": "xyz-parent-755712.pt",
+      "sha256": "0f48645555fd6a10e04001a44e77f7e106a3bb85a12322e828c9f4f8b37a2ec1",
+      "updates": 755712,
+      "optimizer": true
+    },
+    "joint-sparse-parent": {
+      "file": "joint-sparse-parent-392832.pt",
+      "sha256": "38780d3573cac13ba873ccbfc83bc0b5df4e8fa206f5242f04d2013492311335",
+      "updates": 392832,
+      "optimizer": true
+    }
+  },
+  "inputs": {
+    "archive.zip": "dd762c0206afc5a540f53f9e01de49b01682946675c963aabf4dd7bdb32c9744",
+    "rectangle.zip": "2dda4c9cbf0b4df875e71303df804338dc7ac2efeb12ad3dccc1c3b80d6715a9"
+  }
+}

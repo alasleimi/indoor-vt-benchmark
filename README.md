@@ -2,6 +2,14 @@
 
 **[Open the published experiment viewer](https://alasleimi.github.io/indoor-vt-benchmark/)**
 
+**[Reproduce the learned localization results](experiments/learned-localization/README.md)** ·
+[Checkpoints and simulated inputs](models/learned-localization/) ·
+[Per-query results](experiments/learned-localization/reference/)
+
+The W24 × 3, DirectXYZ, joint, frozen and sparsemax ablation experiments include
+the selected weights, optimizer states, training code and a replay for the three
+known rooms and the separate rectangle. The replay uses the saved empty-survey maps.
+
 The publication contains the saved redesign results, searches, 2D/3D maps,
 scientific explanations, concrete dependency-injected constructions, peak
 matching and true-matching analysis. Matching runs in a browser worker on the

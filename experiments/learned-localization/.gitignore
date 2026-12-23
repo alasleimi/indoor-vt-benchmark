@@ -7,3 +7,6 @@
 *.lock
 *.tmp
 paired-starts-20261220/checkpoints.json
+
+.replay/
+!reference/*.csv
